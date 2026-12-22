@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RLC калькулятор</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f2f4f8;color:#222}
+header{background:#1f6fd0;color:#fff;padding:14px;font-size:18px;font-weight:600}
+main{max-width:720px;margin:auto;padding:12px}
+.card{background:#fff;border-radius:10px;padding:14px;margin-bottom:12px;box-shadow:0 1px 4px #0002}
+label{display:block;margin:8px 0 2px;font-size:14px}
+input{width:100%;box-sizing:border-box;padding:10px;font-size:16px;border:1px solid #bbb;border-radius:6px}
+button{width:100%;padding:12px;margin-top:12px;font-size:16px;border:0;border-radius:6px;background:#1f6fd0;color:#fff}
+button.g{background:#888;margin-top:6px}
+table{width:100%;border-collapse:collapse}td{padding:6px 4px;border-bottom:1px solid #eee;font-size:14px}
+td:nth-child(2){text-align:right;font-weight:600}
+#st{margin-top:8px;font-weight:600}canvas{width:100%;height:240px}
+.err{color:#c00}
+</style></head><body>
+<header>Расчёт последовательной RLC-цепи</header>
+<main>
+<div class="card">
+<label>Напряжение U, В</label><input id="U" value="220" inputmode="decimal">
+<label>Частота f, Гц</label><input id="f" value="50" inputmode="decimal">
+<label>Сопротивление R, Ом</label><input id="R" value="10" inputmode="decimal">
+<label>Индуктивность L, мГн</label><input id="L" value="100" inputmode="decimal">
+<label>Ёмкость C, мкФ</label><input id="C" value="100" inputmode="decimal">
+<button onclick="calc()">Рассчитать</button>
+<button class="g" onclick="reset()">Сбросить</button>
+<div id="st"></div>
+</div>
+<div class="card"><table id="tb"></table></div>
+<div class="card"><canvas id="cv"></canvas></div>
+</main>
+<script>
+const ROWS=[["XL","Индуктивное сопротивление XL","Ом"],["XC","Ёмкостное сопротивление XC","Ом"],["X","Реактивное сопротивление X","Ом"],["Z","Полное сопротивление Z","Ом"],["I","Ток I","А"],["UR","Напряжение на R","В"],["UL","Напряжение на L","В"],["UC","Напряжение на C","В"],["phi","Сдвиг фаз φ","°"],["cos","cosφ",""],["P","Активная мощность P","Вт"],["Q","Реактивная мощность Q","вар"],["S","Полная мощность S","В·А"],["f0","Резонансная частота f0","Гц"],["Qf","Добротность","" ]];
+const DEF={U:220,f:50,R:10,L:100,C:100};
+let P=null;
+function g(id){return parseFloat(document.getElementById(id).value.replace(",","."))}
+function compute(U,f,R,L,C){const w=2*Math.PI*f,XL=w*L,XC=1/(w*C),X=XL-XC,Z=Math.hypot(R,X),I=U/Z;
+return{XL,XC,X,Z,I,phi:Math.atan2(X,R)*180/Math.PI,cos:R/Z,UR:I*R,UL:I*XL,UC:I*XC,P:I*I*R,Q:I*I*X,S:U*I,f0:1/(2*Math.PI*Math.sqrt(L*C)),Qf:Math.sqrt(L/C)/R}}
+function calc(){
+const st=document.getElementById("st");
+const v={U:g("U"),f:g("f"),R:g("R"),L:g("L"),C:g("C")};
+for(const k in v){if(!(v[k]>0)){st.className="err";st.textContent="Ошибка: все поля должны быть числами больше нуля.";return}}
+st.className="";
+P=[v.U,v.f,v.R,v.L/1e3,v.C/1e6];
+const r=compute(...P);
+document.getElementById("tb").innerHTML=ROWS.map(x=>`<tr><td>${x[1]}</td><td>${Number(r[x[0]].toPrecision(4))} ${x[2]}</td></tr>`).join("");
+st.textContent=Math.abs(r.X)<1e-6*r.Z?"Резонанс напряжений: цепь чисто активная.":r.X>0?"Цепь индуктивная: ток отстаёт от напряжения.":"Цепь ёмкостная: ток опережает напряжение.";
+plot(r)}
+function reset(){for(const k in DEF)document.getElementById(k).value=DEF[k];calc()}
+function plot(r){
+const cv=document.getElementById("cv"),d=window.devicePixelRatio||1;
+cv.width=cv.clientWidth*d;cv.height=cv.clientHeight*d;
+const c=cv.getContext("2d");c.scale(d,d);
+const W=cv.clientWidth,H=cv.clientHeight,l=48,rt=10,t=24,b=32;
+const [U,f,R,L,C]=P,f0=r.f0,fmin=Math.max(f0*0.2,0.1),fmax=Math.max(f0*3,f*1.2);
+const xs=[],ys=[];
+for(let i=0;i<=300;i++){const fr=fmin+(fmax-fmin)*i/300,w=2*Math.PI*fr;xs.push(fr);ys.push(U/Math.hypot(R,w*L-1/(w*C)))}
+const im=Math.max(...ys)*1.1;
+const px=x=>l+(x-fmin)/(fmax-fmin)*(W-l-rt),py=y=>H-b-y/im*(H-t-b);
+c.clearRect(0,0,W,H);c.strokeStyle="#000";c.fillStyle="#000";c.font="11px sans-serif";
+c.beginPath();c.moveTo(l,t);c.lineTo(l,H-b);c.lineTo(W-rt,H-b);c.stroke();
+c.textAlign="center";c.fillText("Зависимость тока I от частоты f",W/2,12);c.fillText("f, Гц",W/2,H-4);
+for(let i=0;i<5;i++){const xv=fmin+(fmax-fmin)*i/4;c.fillText(xv.toFixed(0),px(xv),H-b+14);
+const yv=im*i/4;c.textAlign="right";c.fillText(yv.toFixed(1),l-4,py(yv)+4);c.textAlign="center"}
+c.strokeStyle="#1f6fd0";c.lineWidth=2;c.beginPath();xs.forEach((x,i)=>i?c.lineTo(px(x),py(ys[i])):c.moveTo(px(x),py(ys[i])));c.stroke();
+c.strokeStyle="#d03030";c.lineWidth=1;c.setLineDash([4,3]);c.beginPath();c.moveTo(px(f0),t);c.lineTo(px(f0),H-b);c.stroke();c.setLineDash([]);
+c.fillStyle="#d03030";c.fillText("f0="+f0.toFixed(1)+" Гц",px(f0),t+10);
+c.fillStyle="#20a020";c.beginPath();c.arc(px(f),py(r.I),5,0,7);c.fill();
+c.textAlign="left";c.fillText("рабочая точка",px(f)+8,py(r.I)-8)}
+window.onresize=()=>{if(P)plot(compute(...P))};
+calc();
+</script></body></html>
